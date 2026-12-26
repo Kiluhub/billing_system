@@ -1,0 +1,27 @@
+{
+  "name": "mikrotik-billing-saas",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Universal multi-tenant MikroTik Billing & ISP Management SaaS platform",
+  "workspaces": [
+    "api",
+    "client"
+  ],
+  "scripts": {
+    "dev:api": "npm --workspace=api run start:dev",
+    "dev:client": "npm --workspace=client run dev",
+    "build": "npm --workspace=api run build && npm --workspace=client run build",
+    "build:api": "npm --workspace=api run build",
+    "build:client": "npm --workspace=client run build",
+    "test:api": "npm --workspace=api test",
+    "test:e2e": "npm --workspace=api run test:e2e",
+    "prisma:generate": "npm --workspace=api run prisma:generate",
+    "prisma:validate": "npm --workspace=api run prisma:validate",
+    "prisma:migrate": "npm --workspace=api run prisma:migrate",
+    "prisma:seed": "npm --workspace=api run prisma:seed",
+    "lint:api": "npm --workspace=api run lint"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
