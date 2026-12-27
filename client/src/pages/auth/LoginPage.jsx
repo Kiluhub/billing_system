@@ -107,7 +107,6 @@ export default function LoginPage() {
               label="ISP Workspace Slug (optional)"
               type="text"
               placeholder="e.g. safari-fiber"
-              hint="Leave blank for Super Admin or direct email sign-in."
               value={form.tenantSlug}
               onChange={(e) => setForm({ ...form, tenantSlug: e.target.value })}
             />
