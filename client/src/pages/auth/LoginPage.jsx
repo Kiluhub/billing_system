@@ -75,7 +75,7 @@ export default function LoginPage() {
           <div>
             <h2 className="text-2xl font-bold tracking-tight text-slate-900">Sign in</h2>
             <p className="mt-1 text-sm text-slate-500">
-              Access your Super Admin, ISP Admin, Staff, or Customer dashboard.
+              Access your dashboard.
             </p>
           </div>
 
