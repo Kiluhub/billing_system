@@ -80,6 +80,52 @@ export class PaymentsService {
     };
   }
 
+
+  async listTransactions(
+    tenantId: string,
+    query: { status?: string; search?: string; page?: string },
+  ) {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = 25;
+    const where: any = { tenantId };
+
+    if (query.status && Object.values(PaymentStatus).includes(query.status as PaymentStatus)) {
+      where.status = query.status as PaymentStatus;
+    }
+
+    const search = query.search?.trim();
+    if (search) {
+      where.OR = [
+        { reference: { contains: search, mode: 'insensitive' } },
+        { externalReference: { contains: search, mode: 'insensitive' } },
+        { mpesaReceipt: { contains: search, mode: 'insensitive' } },
+        { phoneNumber: { contains: search, mode: 'insensitive' } },
+        { customer: { fullName: { contains: search, mode: 'insensitive' } } },
+      ];
+    }
+
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.payment.findMany({
+        where,
+        include: {
+          customer: { select: { fullName: true, phone: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.payment.count({ where }),
+    ]);
+
+    return {
+      items,
+      total,
+      page,
+      limit,
+      pages: Math.ceil(total / limit),
+    };
+  }
+
   private normalizeKenyanPhone(phone: string): string {
     let value = phone.replace(/[\s\-]/g, '');
 

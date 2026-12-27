@@ -100,4 +100,84 @@ export class ReportsService {
       })),
     };
   }
+
+  async getFinancialOverview(actor: AuthUser) {
+    const tenantId = actor.tenantId;
+    if (!tenantId) throw new ForbiddenException('Tenant context is required');
+
+    const start = new Date();
+    start.setUTCHours(0, 0, 0, 0);
+    start.setUTCDate(start.getUTCDate() - 29);
+
+    const [payments, customers, statusRows, allCompleted] =
+      await this.prisma.$transaction([
+        this.prisma.payment.findMany({
+          where: { tenantId, status: 'COMPLETED', createdAt: { gte: start } },
+          select: { amountKes: true, createdAt: true },
+          orderBy: { createdAt: 'asc' },
+        }),
+        this.prisma.customer.findMany({
+          where: { tenantId, createdAt: { gte: start } },
+          select: { createdAt: true },
+          orderBy: { createdAt: 'asc' },
+        }),
+        this.prisma.payment.groupBy({
+          by: ['status'],
+          where: { tenantId },
+          orderBy: { status: 'asc' },
+          _count: { id: true },
+        }),
+        this.prisma.payment.aggregate({
+          where: { tenantId, status: 'COMPLETED' },
+          _sum: { amountKes: true },
+          _count: { id: true },
+        }),
+      ]);
+
+    const revenueByDay = new Map<string, number>();
+    const signupsByDay = new Map<string, number>();
+
+    for (let i = 0; i < 30; i++) {
+      const day = new Date(start);
+      day.setUTCDate(start.getUTCDate() + i);
+      const key = day.toISOString().slice(0, 10);
+      revenueByDay.set(key, 0);
+      signupsByDay.set(key, 0);
+    }
+
+    for (const payment of payments) {
+      const key = payment.createdAt.toISOString().slice(0, 10);
+      revenueByDay.set(
+        key,
+        (revenueByDay.get(key) || 0) + Number(payment.amountKes),
+      );
+    }
+
+    for (const customer of customers) {
+      const key = customer.createdAt.toISOString().slice(0, 10);
+      signupsByDay.set(key, (signupsByDay.get(key) || 0) + 1);
+    }
+
+    const paymentStatuses: Record<string, number> = {};
+    for (const row of statusRows) {
+      paymentStatuses[row.status] = typeof row._count === 'object' ? (row._count.id ?? 0) : 0;
+    }
+
+    const dailyRevenue = Array.from(revenueByDay.entries()).map(
+      ([date, amountKes]) => ({ date, amountKes }),
+    );
+    const dailySignups = Array.from(signupsByDay.entries()).map(
+      ([date, count]) => ({ date, count }),
+    );
+
+    return {
+      revenueLast30Days: dailyRevenue.reduce((sum, day) => sum + day.amountKes, 0),
+      lifetimeRevenue: Number(allCompleted._sum.amountKes || 0),
+      completedPayments: allCompleted._count.id,
+      paymentStatuses,
+      dailyRevenue,
+      dailySignups,
+    };
+  }
+
 }

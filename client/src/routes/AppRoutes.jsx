@@ -16,6 +16,9 @@ import NotificationsPage from '../pages/isp/NotificationsPage';
 import PackagesPage from '../pages/isp/PackagesPage';
 import PppoePage from '../pages/isp/PppoePage';
 import ReportsPage from '../pages/isp/ReportsPage';
+import FinancialDashboardPage from '../pages/isp/FinancialDashboardPage';
+import TransactionsPage from '../pages/isp/TransactionsPage';
+import PaymentSettingsPage from '../pages/isp/PaymentSettingsPage';
 import RoutersPage from '../pages/isp/RoutersPage';
 import SessionsPage from '../pages/isp/SessionsPage';
 import StaffUsersPage from '../pages/isp/StaffUsersPage';
@@ -70,6 +73,9 @@ export default function AppRoutes() {
         <Route path="pppoe" element={<PppoePage />} />
         <Route path="sessions" element={<SessionsPage />} />
         <Route path="reports" element={<ReportsPage />} />
+        <Route path="finance" element={<FinancialDashboardPage />} />
+        <Route path="payments" element={<PaymentSettingsPage />} />
+        <Route path="transactions" element={<TransactionsPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="staff" element={<StaffUsersPage />} />
         <Route path="audit" element={<AuditLogsPage />} />

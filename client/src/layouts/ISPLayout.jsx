@@ -10,6 +10,9 @@ import {
   Network,
   Activity,
   BarChart3,
+  Wallet,
+  Receipt,
+  TrendingUp,
   Bell,
   Settings,
   ScrollText,
@@ -31,6 +34,9 @@ const navItems = [
   { to: '/isp/pppoe', label: 'PPPoE', icon: Network, permission: 'CUSTOMERS_READ' },
   { to: '/isp/sessions', label: 'Active Sessions', icon: Activity, permission: 'ROUTERS_READ' },
   { to: '/isp/reports', label: 'Reports', icon: BarChart3, permission: 'REPORTS_READ' },
+  { to: '/isp/finance', label: 'Financial Dashboard', icon: TrendingUp, permission: 'REPORTS_READ' },
+  { to: '/isp/payments', label: 'Payment Methods', icon: Wallet, permission: 'PAYMENTS_WRITE' },
+  { to: '/isp/transactions', label: 'Transactions', icon: Receipt, permission: 'PAYMENTS_READ' },
   { to: '/isp/notifications', label: 'Notifications', icon: Bell, permission: 'TENANT_READ' },
   { to: '/isp/staff', label: 'Staff & Roles', icon: Users, permission: 'USERS_READ' },
   { to: '/isp/audit', label: 'Audit Logs', icon: ScrollText, permission: 'AUDIT_READ' },
@@ -143,7 +149,7 @@ export default function ISPLayout() {
               {user?.tenant?.name || 'ISP Dashboard'}
             </span>
           </div>
-          <div className="text-xs text-slate-500">Billing deferred</div>
+          <div className="text-xs text-slate-500">Billing & Payments</div>
         </header>
 
         <main className="mx-auto w-full max-w-6xl flex-1 p-4 lg:p-8">

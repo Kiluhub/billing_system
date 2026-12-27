@@ -42,6 +42,21 @@ export const reportsService = {
   },
 };
 
+export const paymentsService = {
+  async getConfiguration() {
+    const { data } = await api.get('/payments/configuration');
+    return data;
+  },
+  async configurePayHero(payload) {
+    const { data } = await api.put('/payments/configuration', payload);
+    return data;
+  },
+  async listTransactions(params = {}) {
+    const { data } = await api.get('/payments/transactions', { params });
+    return data;
+  },
+};
+
 export const notificationService = {
   async list() {
     const { data } = await api.get('/notifications');

@@ -8,6 +8,12 @@ import { ReportsService } from './reports.service';
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 
+  @Get('financial')
+  @Permissions('REPORTS_READ')
+  getFinancialOverview(@CurrentUser() user: AuthUser) {
+    return this.reportsService.getFinancialOverview(user);
+  }
+
   @Get('overview')
   @Permissions('REPORTS_READ')
   getOverview(@CurrentUser() user: AuthUser) {
