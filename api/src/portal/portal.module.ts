@@ -4,6 +4,7 @@ import { PortalService } from './portal.service';
 import { PaymentsModule } from '../payments/payments.module';
 
 @Module({
+  imports: [PaymentsModule],
   controllers: [PortalController],
   providers: [PortalService],
 })
