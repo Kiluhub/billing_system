@@ -3,14 +3,27 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Connecting...</title>
+  <title>NetFlow Wi-Fi</title>
 </head>
 <body>
-  <p>Loading internet packages...</p>
-
+  <p>Opening Wi-Fi portal...</p>
   <script>
-    const portalUrl = "__PORTAL_URL__";
-    window.location.replace(portalUrl);
+    const portal = new URL("__PORTAL_URL__");
+
+    portal.searchParams.set(
+      "link-login-only",
+      "$(link-login-only-esc)"
+    );
+
+    portal.searchParams.set(
+      "link-orig",
+      "$(link-orig-esc)"
+    );
+
+    portal.searchParams.set("chap-id", "$(chap-id)");
+    portal.searchParams.set("chap-challenge", "$(chap-challenge)");
+
+    window.location.replace(portal.toString());
   </script>
 </body>
 </html>

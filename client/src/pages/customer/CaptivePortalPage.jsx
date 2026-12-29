@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import md5 from 'blueimp-md5';
 import { useParams } from 'react-router-dom';
 import api, { extractApiError } from '../../services/api';
 import { Button } from '../../components/common/Button';
@@ -24,8 +25,9 @@ export default function CaptivePortalPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(
+    () => localStorage.getItem('netflow_customer_phone') || ''
+  );
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
   const [checkoutReference, setCheckoutReference] = useState(null);
@@ -33,6 +35,8 @@ export default function CaptivePortalPage() {
   const [checkoutMessage, setCheckoutMessage] = useState('');
   const [account, setAccount] = useState(null);
   const [pollingTimedOut, setPollingTimedOut] = useState(false);
+  const [loginError, setLoginError] = useState('');
+  const loginSubmitted = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -132,6 +136,52 @@ export default function CaptivePortalPage() {
     };
   }, [checkoutReference]);
 
+  // Automatically authenticate the customer with the MikroTik HotSpot.
+  useEffect(() => {
+    if (!account || loginSubmitted.current) return;
+
+    const params = new URLSearchParams(window.location.search);
+    const loginUrl = params.get('link-login-only');
+    const originalUrl = params.get('link-orig') || 'http://google.com/';
+    const chapId = params.get('chap-id');
+    const chapChallenge = params.get('chap-challenge');
+
+    if (!loginUrl || !chapId || !chapChallenge) {
+      setLoginError(
+        'Your payment succeeded, but the router login challenge was not received. Please reopen the Wi-Fi portal.'
+      );
+      return;
+    }
+
+    loginSubmitted.current = true;
+
+    const chapResponse = md5(
+      `${chapId}${account.password}${chapChallenge}`
+    );
+
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = loginUrl;
+
+    const fields = {
+      username: account.username,
+      password: chapResponse,
+      dst: originalUrl,
+      popup: 'true',
+    };
+
+    Object.entries(fields).forEach(([name, value]) => {
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = name;
+      input.value = value;
+      form.appendChild(input);
+    });
+
+    document.body.appendChild(form);
+    form.submit();
+  }, [account]);
+
   async function startCheckout(event) {
     event.preventDefault();
 
@@ -148,11 +198,11 @@ export default function CaptivePortalPage() {
         `/portal/${encodeURIComponent(token)}/checkout`,
         {
           packageId: selectedPackage,
-          fullName: fullName.trim(),
           phone: phone.trim(),
         }
       );
 
+      localStorage.setItem('netflow_customer_phone', phone.trim());
       setCheckoutReference(data.reference);
       setCheckoutStatus(data.status || 'PROCESSING');
       setCheckoutMessage(
@@ -211,11 +261,11 @@ export default function CaptivePortalPage() {
           </p>
 
           <h1 className="mt-2 text-3xl font-bold text-slate-900">
-            {portal.router?.name || 'Welcome'}
+            {selectedPackage && !checkoutReference ? 'Complete your payment' : portal.router?.name || 'Welcome'}
           </h1>
 
           <p className="mt-2 text-sm text-slate-600">
-            Choose an internet package to get connected.
+            {selectedPackage && !checkoutReference ? 'Enter your M-Pesa number to pay securely.' : 'Choose an internet package to get connected.'}
           </p>
         </header>
 
@@ -230,6 +280,7 @@ export default function CaptivePortalPage() {
           </div>
         ) : (
           <section>
+            {!selectedPackage && (
             <div className="grid gap-4 sm:grid-cols-2">
               {portal.packages.map((item) => {
                 const selected = selectedPackage === item.id;
@@ -293,39 +344,39 @@ export default function CaptivePortalPage() {
                         setCheckoutError('');
                       }}
                     >
-                      {selected ? 'Package selected' : 'Select package'}
+                      {selected ? 'Selected' : 'Choose package'}
                     </Button>
                   </article>
                 );
               })}
             </div>
 
+            )}
+
             {selectedPackage && !checkoutReference && (
               <form
                 onSubmit={startCheckout}
                 className="mt-6 rounded-xl border border-slate-200 bg-white p-6"
               >
+                <div className="mb-5 rounded-xl bg-brand-50 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">
+                    Selected package
+                  </p>
+                  <p className="mt-1 text-lg font-bold text-slate-900">
+                    {portal.packages.find((item) => item.id === selectedPackage)?.name}
+                  </p>
+                  <p className="mt-1 text-2xl font-bold text-brand-700">
+                    KSh {Number(portal.packages.find((item) => item.id === selectedPackage)?.priceKes || 0).toLocaleString('en-KE')}
+                  </p>
+                </div>
+
                 <h2 className="text-lg font-bold text-slate-900">
-                  Your details
+                  M-Pesa checkout
                 </h2>
 
                 <p className="mt-1 text-sm text-slate-600">
-                  Enter your details to receive an M-Pesa payment prompt.
+                  Enter the phone number that should receive your M-Pesa payment prompt.
                 </p>
-
-                <label className="mt-5 block text-sm font-medium text-slate-700">
-                  Full name
-                </label>
-
-                <input
-                  required
-                  minLength={2}
-                  maxLength={120}
-                  value={fullName}
-                  onChange={(event) => setFullName(event.target.value)}
-                  placeholder="Enter your full name"
-                  className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
-                />
 
                 <label className="mt-4 block text-sm font-medium text-slate-700">
                   M-Pesa phone number
@@ -375,24 +426,18 @@ export default function CaptivePortalPage() {
                 {account ? (
                   <>
                     <h2 className="text-xl font-bold text-green-700">
-                      Your Wi-Fi account is ready!
+                      Payment successful!
                     </h2>
 
                     <p className="mt-2 text-sm text-slate-600">
-                      Use these credentials to log in to the Wi-Fi network.
+                      Your payment is confirmed. Connecting your device to Wi-Fi...
                     </p>
 
-                    <div className="mt-5 rounded-lg bg-slate-50 p-4 text-left">
-                      <p className="text-xs text-slate-500">Username</p>
-                      <p className="mt-1 font-semibold text-slate-900">
-                        {account.username}
+                    {loginError && (
+                      <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+                        {loginError}
                       </p>
-
-                      <p className="mt-4 text-xs text-slate-500">Password</p>
-                      <p className="mt-1 font-semibold text-slate-900">
-                        {account.password}
-                      </p>
-                    </div>
+                    )}
                   </>
                 ) : (
                   <>
