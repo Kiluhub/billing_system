@@ -107,7 +107,7 @@ export class RouterAgentController {
     // Public API URL used by the MikroTik agent.
     const apiBaseUrl = (
       process.env.PUBLIC_API_URL ||
-      'https://netflow-api.onrender.com/api/v1'
+      'https://billing-system-8z59.onrender.com/api/v1'
     ).replace(/\/+$/, '');
 
     // Load the reusable agent template.
