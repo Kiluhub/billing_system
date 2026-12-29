@@ -18,10 +18,21 @@ function formatSpeed(kbps) {
 
 export default function CaptivePortalPage() {
   const { token } = useParams();
+
   const [portal, setPortal] = useState(null);
   const [selectedPackage, setSelectedPackage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
+  const [checkoutReference, setCheckoutReference] = useState(null);
+  const [checkoutStatus, setCheckoutStatus] = useState('');
+  const [checkoutMessage, setCheckoutMessage] = useState('');
+  const [account, setAccount] = useState(null);
+  const [pollingTimedOut, setPollingTimedOut] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -30,27 +41,140 @@ export default function CaptivePortalPage() {
       try {
         setLoading(true);
         setError('');
-        const { data } = await api.get(`/portal/${encodeURIComponent(token)}`);
+
+        const { data } = await api.get(
+          `/portal/${encodeURIComponent(token)}`
+        );
+
         if (active) setPortal(data);
       } catch (err) {
-        if (active) setError(extractApiError(err, 'Unable to load this Wi-Fi portal.'));
+        if (active) {
+          setError(
+            extractApiError(err, 'Unable to load this Wi-Fi portal.')
+          );
+        }
       } finally {
         if (active) setLoading(false);
       }
     }
 
     loadPortal();
+
     return () => {
       active = false;
     };
   }, [token]);
+
+  // Check PayHero payment and router provisioning status.
+  useEffect(() => {
+    if (!checkoutReference) return;
+
+    let active = true;
+    let checking = false;
+    let attempts = 0;
+
+    async function checkStatus() {
+      if (checking || !active) return;
+
+      checking = true;
+      attempts += 1;
+
+      try {
+        const { data } = await api.get(
+          `/portal/checkout/${encodeURIComponent(checkoutReference)}/status`
+        );
+
+        if (!active) return;
+
+        setCheckoutStatus(data.status || '');
+        setCheckoutMessage(data.message || '');
+
+        if (data.status === 'ACTIVE') {
+          setAccount({
+            username: data.username,
+            password: data.password,
+          });
+        }
+
+        if (
+          data.status === 'ACTIVE' ||
+          data.status === 'FAILED' ||
+          data.status === 'PROVISIONING_FAILED'
+        ) {
+          active = false;
+          return;
+        }
+
+        if (attempts >= 45) {
+          setPollingTimedOut(true);
+          active = false;
+        }
+      } catch (err) {
+        if (active) {
+          setCheckoutMessage(
+            extractApiError(err, 'Unable to check payment status. Retrying...')
+          );
+        }
+      } finally {
+        checking = false;
+      }
+    }
+
+    checkStatus();
+
+    const interval = setInterval(() => {
+      if (active) checkStatus();
+    }, 8000);
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [checkoutReference]);
+
+  async function startCheckout(event) {
+    event.preventDefault();
+
+    if (!selectedPackage || checkoutLoading || checkoutReference) return;
+
+    setCheckoutLoading(true);
+    setCheckoutError('');
+    setCheckoutStatus('');
+    setCheckoutMessage('');
+    setPollingTimedOut(false);
+
+    try {
+      const { data } = await api.post(
+        `/portal/${encodeURIComponent(token)}/checkout`,
+        {
+          packageId: selectedPackage,
+          fullName: fullName.trim(),
+          phone: phone.trim(),
+        }
+      );
+
+      setCheckoutReference(data.reference);
+      setCheckoutStatus(data.status || 'PROCESSING');
+      setCheckoutMessage(
+        data.message || 'Check your phone for the M-Pesa payment prompt.'
+      );
+    } catch (err) {
+      setCheckoutError(
+        extractApiError(err, 'Could not start M-Pesa checkout. Please try again.')
+      );
+    } finally {
+      setCheckoutLoading(false);
+    }
+  }
 
   if (loading) {
     return (
       <main className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
         <div className="text-center">
           <div className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-brand-600 border-t-transparent" />
-          <p className="mt-4 text-sm text-slate-600">Loading Wi-Fi packages...</p>
+          <p className="mt-4 text-sm text-slate-600">
+            Loading Wi-Fi packages...
+          </p>
         </div>
       </main>
     );
@@ -60,8 +184,12 @@ export default function CaptivePortalPage() {
     return (
       <main className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
         <div className="w-full max-w-md rounded-2xl bg-white p-8 text-center shadow-sm">
-          <h1 className="text-xl font-bold text-slate-900">Wi-Fi portal unavailable</h1>
-          <p className="mt-3 text-sm text-slate-600">{error || 'This portal link is invalid or inactive.'}</p>
+          <h1 className="text-xl font-bold text-slate-900">
+            Wi-Fi portal unavailable
+          </h1>
+          <p className="mt-3 text-sm text-slate-600">
+            {error || 'This portal link is invalid or inactive.'}
+          </p>
           <Button className="mt-6" onClick={() => window.location.reload()}>
             Try again
           </Button>
@@ -77,12 +205,15 @@ export default function CaptivePortalPage() {
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-600 text-2xl font-bold text-white">
             Wi
           </div>
+
           <p className="text-xs font-semibold uppercase tracking-widest text-brand-600">
             Wi-Fi access
           </p>
+
           <h1 className="mt-2 text-3xl font-bold text-slate-900">
             {portal.router?.name || 'Welcome'}
           </h1>
+
           <p className="mt-2 text-sm text-slate-600">
             Choose an internet package to get connected.
           </p>
@@ -90,7 +221,9 @@ export default function CaptivePortalPage() {
 
         {!portal.packages?.length ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
-            <h2 className="font-semibold text-slate-900">No packages available</h2>
+            <h2 className="font-semibold text-slate-900">
+              No packages available
+            </h2>
             <p className="mt-2 text-sm text-slate-600">
               There are currently no active HotSpot packages for this network.
             </p>
@@ -112,11 +245,17 @@ export default function CaptivePortalPage() {
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <h2 className="text-lg font-bold text-slate-900">{item.name}</h2>
+                        <h2 className="text-lg font-bold text-slate-900">
+                          {item.name}
+                        </h2>
+
                         {item.description && (
-                          <p className="mt-1 text-sm text-slate-500">{item.description}</p>
+                          <p className="mt-1 text-sm text-slate-500">
+                            {item.description}
+                          </p>
                         )}
                       </div>
+
                       {selected && (
                         <span className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">
                           Selected
@@ -129,13 +268,18 @@ export default function CaptivePortalPage() {
                     </p>
 
                     <div className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-sm text-slate-600">
-                      <p>Duration: {formatDuration(item.durationValue, item.durationUnit)}</p>
+                      <p>
+                        Duration: {formatDuration(item.durationValue, item.durationUnit)}
+                      </p>
                       <p>Download: {formatSpeed(item.downloadSpeedKbps)}</p>
                       <p>Upload: {formatSpeed(item.uploadSpeedKbps)}</p>
+
                       {item.dataAllowanceMb && (
-                        <p>Data allowance: {(
-                          Number(item.dataAllowanceMb) / 1024
-                        ).toFixed(2)} GB</p>
+                        <p>
+                          Data allowance: {(
+                            Number(item.dataAllowanceMb) / 1024
+                          ).toFixed(2)} GB
+                        </p>
                       )}
                     </div>
 
@@ -143,7 +287,11 @@ export default function CaptivePortalPage() {
                       block
                       className="mt-5 w-full"
                       variant={selected ? 'secondary' : 'primary'}
-                      onClick={() => setSelectedPackage(item.id)}
+                      disabled={Boolean(checkoutReference)}
+                      onClick={() => {
+                        setSelectedPackage(item.id);
+                        setCheckoutError('');
+                      }}
                     >
                       {selected ? 'Package selected' : 'Select package'}
                     </Button>
@@ -152,19 +300,130 @@ export default function CaptivePortalPage() {
               })}
             </div>
 
-            {selectedPackage && (
-              <div className="mt-6 rounded-xl border border-brand-200 bg-white p-5 text-center">
-                <p className="font-semibold text-slate-900">Package selected</p>
+            {selectedPackage && !checkoutReference && (
+              <form
+                onSubmit={startCheckout}
+                className="mt-6 rounded-xl border border-slate-200 bg-white p-6"
+              >
+                <h2 className="text-lg font-bold text-slate-900">
+                  Your details
+                </h2>
+
                 <p className="mt-1 text-sm text-slate-600">
-                  M-Pesa checkout will be available in the next setup stage.
+                  Enter your details to receive an M-Pesa payment prompt.
                 </p>
+
+                <label className="mt-5 block text-sm font-medium text-slate-700">
+                  Full name
+                </label>
+
+                <input
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  value={fullName}
+                  onChange={(event) => setFullName(event.target.value)}
+                  placeholder="Enter your full name"
+                  className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                />
+
+                <label className="mt-4 block text-sm font-medium text-slate-700">
+                  M-Pesa phone number
+                </label>
+
+                <input
+                  required
+                  type="tel"
+                  minLength={10}
+                  maxLength={15}
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
+                  placeholder="0712345678"
+                  className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                />
+
+                {checkoutError && (
+                  <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                    {checkoutError}
+                  </p>
+                )}
+
                 <Button
+                  type="submit"
+                  block
+                  className="mt-5 w-full"
+                  loading={checkoutLoading}
+                  disabled={checkoutLoading}
+                >
+                  {checkoutLoading ? 'Sending payment request...' : 'Pay with M-Pesa'}
+                </Button>
+
+                <Button
+                  type="button"
                   variant="secondary"
-                  className="mt-3"
+                  className="mt-3 w-full"
+                  disabled={checkoutLoading}
                   onClick={() => setSelectedPackage(null)}
                 >
                   Change package
                 </Button>
+              </form>
+            )}
+
+            {checkoutReference && (
+              <div className="mt-6 rounded-xl border border-slate-200 bg-white p-6">
+                {account ? (
+                  <>
+                    <h2 className="text-xl font-bold text-green-700">
+                      Your Wi-Fi account is ready!
+                    </h2>
+
+                    <p className="mt-2 text-sm text-slate-600">
+                      Use these credentials to log in to the Wi-Fi network.
+                    </p>
+
+                    <div className="mt-5 rounded-lg bg-slate-50 p-4 text-left">
+                      <p className="text-xs text-slate-500">Username</p>
+                      <p className="mt-1 font-semibold text-slate-900">
+                        {account.username}
+                      </p>
+
+                      <p className="mt-4 text-xs text-slate-500">Password</p>
+                      <p className="mt-1 font-semibold text-slate-900">
+                        {account.password}
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <h2 className="text-lg font-bold text-slate-900">
+                      {checkoutStatus === 'FAILED'
+                        ? 'Payment not completed'
+                        : checkoutStatus === 'PROVISIONING_FAILED'
+                          ? 'Router setup needs attention'
+                          : checkoutStatus === 'PROVISIONING'
+                            ? 'Payment received'
+                            : 'Waiting for M-Pesa payment'}
+                    </h2>
+
+                    <p className="mt-2 text-sm text-slate-600">
+                      {checkoutMessage}
+                    </p>
+
+                    {pollingTimedOut && (
+                      <p className="mt-3 text-sm text-amber-700">
+                        Automatic checking has paused. If you completed payment,
+                        please contact the network provider to confirm your access.
+                      </p>
+                    )}
+
+                    {checkoutStatus === 'PROCESSING' && (
+                      <p className="mt-4 text-sm text-slate-500">
+                        Check your phone and complete the M-Pesa prompt.
+                      </p>
+                    )}
+                  </>
+                )}
               </div>
             )}
           </section>

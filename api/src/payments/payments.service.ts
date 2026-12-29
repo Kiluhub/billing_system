@@ -571,10 +571,17 @@ export class PaymentsService {
         }),
       ]);
 
+      if (!payment.customer.encryptedPassword) {
+        throw new BadRequestException(
+          'Wi-Fi account password is unavailable.',
+        );
+      }
+
       return {
         reference,
         status: 'ACTIVE',
         username: payment.customer.username,
+        password: this.crypto.decrypt(payment.customer.encryptedPassword),
         message: 'Your Wi-Fi account is ready.',
       };
     }
