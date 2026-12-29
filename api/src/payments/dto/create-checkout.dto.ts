@@ -1,4 +1,4 @@
-import { IsString, MinLength, MaxLength } from 'class-validator';
+import { IsString, MinLength, MaxLength, IsOptional } from 'class-validator';
 
 export class CreateCheckoutDto {
   @IsString()
@@ -6,10 +6,10 @@ export class CreateCheckoutDto {
   @MaxLength(120)
   packageId: string;
 
+  @IsOptional()
   @IsString()
-  @MinLength(2)
   @MaxLength(120)
-  fullName: string;
+  fullName?: string;
 
   @IsString()
   @MinLength(10)
